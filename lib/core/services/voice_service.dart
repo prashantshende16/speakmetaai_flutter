@@ -12,6 +12,7 @@ class VoiceService extends GetxService {
   final recognizedText = ''.obs;
   final speechAvailable = false.obs;
   final lastError = RxnString();
+  List<LocaleName> _supportedLocales = [];
 
   Future<VoiceService> init() async {
     await _tts.setLanguage('en-IN');
@@ -36,8 +37,44 @@ class VoiceService extends GetxService {
     return true;
   }
 
+  String? _resolveLocale(String requestedLocale) {
+    if (_supportedLocales.isEmpty) return null;
+    final normRequested = requestedLocale.toLowerCase().replaceAll('-', '_');
+    for (final loc in _supportedLocales) {
+      if (loc.localeId.toLowerCase().replaceAll('-', '_') == normRequested) {
+        return loc.localeId;
+      }
+    }
+    final langPrefix = normRequested.split('_').first;
+    for (final loc in _supportedLocales) {
+      if (loc.localeId.toLowerCase().startsWith(langPrefix)) {
+        return loc.localeId;
+      }
+    }
+    return null;
+  }
+
+  String _friendlySpeechError(String rawError) {
+    switch (rawError) {
+      case 'error_no_match':
+        return 'Could not hear any clear speech. Speak a bit louder near the mic and try again, or type below.';
+      case 'error_speech_timeout':
+        return 'No speech detected. Tap the mic and start speaking right away.';
+      case 'error_network':
+      case 'error_network_timeout':
+        return 'Speech recognition needs an internet connection on this device, or you can type below.';
+      case 'error_permission':
+        return 'Microphone permission denied. Enable it in Android App Settings.';
+      case 'error_busy':
+        return 'Microphone is busy. Please wait a second and tap again.';
+      default:
+        return 'Voice input issue ($rawError). Try again or type below.';
+    }
+  }
+
   Future<bool> startListening({
     String localeId = 'en_IN',
+    Duration pauseFor = const Duration(seconds: 3),
     required void Function(String text, bool isFinal) onResult,
   }) async {
     lastError.value = null;
@@ -53,9 +90,14 @@ class VoiceService extends GetxService {
         },
         onError: (err) {
           isListening.value = false;
-          lastError.value = err.errorMsg;
+          if (recognizedText.value.trim().isEmpty) {
+            lastError.value = _friendlySpeechError(err.errorMsg);
+          }
         },
       );
+      if (speechAvailable.value) {
+        _supportedLocales = await _speech.locales();
+      }
     }
 
     if (!speechAvailable.value) {
@@ -68,10 +110,16 @@ class VoiceService extends GetxService {
     recognizedText.value = '';
     isListening.value = true;
 
+    final resolvedLocale = _resolveLocale(localeId);
     await _speech.listen(
-      localeId: localeId,
-      listenFor: const Duration(seconds: 30),
-      pauseFor: const Duration(seconds: 4),
+      localeId: resolvedLocale,
+      listenFor: const Duration(seconds: 45),
+      pauseFor: pauseFor,
+      listenOptions: SpeechListenOptions(
+        partialResults: true,
+        cancelOnError: false,
+        listenMode: ListenMode.dictation,
+      ),
       onResult: (result) {
         recognizedText.value = result.recognizedWords;
         onResult(result.recognizedWords, result.finalResult);

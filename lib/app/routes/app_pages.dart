@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 
+import '../../modules/auth/auth_controller.dart';
+import '../../modules/auth/auth_view.dart';
 import '../../modules/conversation/conversation_controller.dart';
 import '../../modules/conversation/conversation_view.dart';
 import '../../modules/correction/correction_controller.dart';
@@ -23,6 +25,13 @@ class AppPages {
       page: () => const SplashView(),
       binding: BindingsBuilder(() {
         Get.lazyPut<SplashController>(() => SplashController());
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.auth,
+      page: () => const AuthView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<AuthController>(() => AuthController());
       }),
     ),
     GetPage(

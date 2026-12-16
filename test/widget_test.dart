@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:speakmate_ai/core/network/dio_client.dart';
 import 'package:speakmate_ai/core/storage/local_storage_service.dart';
+import 'package:speakmate_ai/modules/auth/auth_controller.dart';
+import 'package:speakmate_ai/modules/auth/auth_view.dart';
 import 'package:speakmate_ai/modules/onboarding/onboarding_controller.dart';
 import 'package:speakmate_ai/modules/onboarding/onboarding_view.dart';
 import 'package:speakmate_ai/modules/settings/backend_settings_controller.dart';
@@ -16,6 +18,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Get.putAsync<LocalStorageService>(() => LocalStorageService().init());
     Get.put<DioClient>(DioClient().init());
+    Get.lazyPut<AuthController>(() => AuthController());
     Get.lazyPut<BackendSettingsController>(() => BackendSettingsController());
     Get.lazyPut<OnboardingController>(() => OnboardingController());
   });
@@ -31,11 +34,26 @@ void main() {
         home: BackendSettingsView(),
       ),
     );
+    await tester.pumpAndSettle();
 
     expect(find.text('Backend Connection Settings'), findsOneWidget);
     expect(find.text('Local Wi-Fi Server URL'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Save & Test Connection'), findsOneWidget);
+  });
+
+  testWidgets('AuthView renders Create Account and Sign In options',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const GetMaterialApp(
+        home: AuthView(),
+      ),
+    );
+
+    expect(find.text('Create Your Account'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Full Name'), findsOneWidget);
+    expect(find.text('Email or Username'), findsOneWidget);
   });
 
   testWidgets('OnboardingView renders step 1 with name and native language',

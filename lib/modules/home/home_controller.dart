@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../app/routes/app_routes.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/storage/local_storage_service.dart';
 import '../../data/models/dashboard_data.dart';
+import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/health_repository.dart';
 import '../../data/repositories/profile_repository.dart';
 
@@ -12,6 +14,7 @@ class HomeController extends GetxController {
   final LocalStorageService _storage = Get.find<LocalStorageService>();
   late final ProfileRepository _profileRepo = ProfileRepository(_dioClient);
   late final HealthRepository _healthRepo = HealthRepository(_dioClient);
+  late final AuthRepository _authRepo = AuthRepository(_dioClient, _storage);
 
   final currentTabIndex = 0.obs;
   final isLoading = true.obs;
@@ -81,5 +84,10 @@ class HomeController extends GetxController {
     } finally {
       isSavingSettings.value = false;
     }
+  }
+
+  Future<void> logout() async {
+    await _authRepo.logout();
+    Get.offAllNamed(AppRoutes.auth);
   }
 }

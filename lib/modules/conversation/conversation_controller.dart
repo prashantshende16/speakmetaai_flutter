@@ -11,6 +11,7 @@ class ChatEntry {
   final String? correctedSentence;
   final String? nativeTranslation;
   final String? grammarExplanation;
+  final String? mistakeType;
 
   const ChatEntry({
     required this.isUser,
@@ -18,6 +19,7 @@ class ChatEntry {
     this.correctedSentence,
     this.nativeTranslation,
     this.grammarExplanation,
+    this.mistakeType,
   });
 }
 
@@ -27,13 +29,16 @@ class ConversationController extends GetxController {
   late final AiRepository _aiRepo = AiRepository(_dioClient);
 
   final textController = TextEditingController();
+  final scrollController = ScrollController();
   final selectedTopic = 'Daily Life & Introductions'.obs;
   final mode = 'learning'.obs; // 'voice' or 'learning'
+  final autoSend = true.obs;
   final sessionId = RxnInt();
   final isStarting = false.obs;
   final isSending = false.obs;
   final errorMessage = RxnString();
   final messages = <ChatEntry>[].obs;
+  final suggestedReplies = <String>[].obs;
   DateTime? _sessionStartTime;
 
   final List<String> topics = const [
@@ -60,7 +65,20 @@ class ConversationController extends GetxController {
     voice.stopListening();
     voice.stopSpeaking();
     textController.dispose();
+    scrollController.dispose();
     super.onClose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scrollController.hasClients) {
+        scrollController.animateTo(
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   Future<void> startSession() async {
@@ -82,6 +100,8 @@ class ConversationController extends GetxController {
           nativeTranslation: turn.nativeTranslation,
         ),
       );
+      suggestedReplies.value = turn.suggestedReplies;
+      _scrollToBottom();
       await voice.speak(turn.aiResponse);
     } catch (e) {
       errorMessage.value = e.toString();
@@ -93,8 +113,8 @@ class ConversationController extends GetxController {
   Future<void> toggleMic() async {
     if (voice.isListening.value) {
       await voice.stopListening();
-      final spoken = voice.recognizedText.value.trim();
-      if (spoken.isNotEmpty) {
+      final spoken = textController.text.trim();
+      if (autoSend.value && spoken.isNotEmpty) {
         await sendMessage(spoken);
       }
       return;
@@ -102,9 +122,13 @@ class ConversationController extends GetxController {
 
     await voice.startListening(
       localeId: 'en_IN',
+      pauseFor: const Duration(seconds: 3),
       onResult: (recognized, isFinal) {
         textController.text = recognized;
-        if (isFinal && recognized.trim().isNotEmpty) {
+        textController.selection = TextSelection.fromPosition(
+          TextPosition(offset: textController.text.length),
+        );
+        if (isFinal && autoSend.value && recognized.trim().isNotEmpty) {
           sendMessage(recognized.trim());
         }
       },
@@ -119,6 +143,7 @@ class ConversationController extends GetxController {
     errorMessage.value = null;
     isSending.value = true;
     messages.add(ChatEntry(isUser: true, text: text));
+    _scrollToBottom();
 
     try {
       final turn = await _aiRepo.sendConversationMessage(
@@ -133,8 +158,11 @@ class ConversationController extends GetxController {
           correctedSentence: turn.correctedSentence,
           nativeTranslation: turn.nativeTranslation,
           grammarExplanation: turn.grammarExplanation,
+          mistakeType: turn.detectedMistakeType,
         ),
       );
+      suggestedReplies.value = turn.suggestedReplies;
+      _scrollToBottom();
       await voice.speak(turn.aiResponse);
     } catch (e) {
       errorMessage.value = e.toString();

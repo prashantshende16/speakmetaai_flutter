@@ -5,6 +5,7 @@ class ConversationTurn {
   final String? nativeTranslation;
   final String? grammarExplanation;
   final String detectedMistakeType;
+  final List<String> suggestedReplies;
   final int totalWordsSpoken;
 
   const ConversationTurn({
@@ -14,10 +15,12 @@ class ConversationTurn {
     this.nativeTranslation,
     this.grammarExplanation,
     required this.detectedMistakeType,
+    this.suggestedReplies = const [],
     required this.totalWordsSpoken,
   });
 
   factory ConversationTurn.fromJson(Map<String, dynamic> json) {
+    final rawReplies = (json['suggested_replies'] as List<dynamic>?) ?? [];
     return ConversationTurn(
       sessionId: (json['session_id'] as num?)?.toInt() ?? 0,
       aiResponse: json['ai_response']?.toString() ?? '',
@@ -25,6 +28,7 @@ class ConversationTurn {
       nativeTranslation: json['native_translation']?.toString(),
       grammarExplanation: json['grammar_explanation']?.toString(),
       detectedMistakeType: json['detected_mistake_type']?.toString() ?? 'None',
+      suggestedReplies: rawReplies.map((e) => e.toString()).toList(),
       totalWordsSpoken: (json['total_words_spoken'] as num?)?.toInt() ?? 0,
     );
   }

@@ -712,6 +712,13 @@ class _ProfileTab extends StatelessWidget {
                       controller.loadDashboard();
                     },
                   ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.logout, color: Colors.red),
+                    title: const Text('Log Out', style: TextStyle(color: Colors.red)),
+                    subtitle: const Text('Switch or register a different account'),
+                    onTap: controller.logout,
+                  ),
                 ],
               ),
             ),

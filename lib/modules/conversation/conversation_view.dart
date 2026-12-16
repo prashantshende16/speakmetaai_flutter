@@ -69,6 +69,7 @@ class ConversationView extends GetView<ConversationController> {
                 return const Center(child: CircularProgressIndicator());
               }
               return ListView.builder(
+                controller: controller.scrollController,
                 padding: const EdgeInsets.all(14),
                 itemCount: controller.messages.length,
                 itemBuilder: (context, index) {
@@ -77,11 +78,57 @@ class ConversationView extends GetView<ConversationController> {
                     entry: msg,
                     showLearningDetails: controller.mode.value == 'learning',
                     onSpeak: () => controller.voice.speak(msg.text),
+                    onSpeakCorrection: msg.correctedSentence != null
+                        ? () => controller.voice.speak(msg.correctedSentence!)
+                        : null,
                   );
                 },
               );
             }),
           ),
+          Obx(() {
+            final suggestions = controller.suggestedReplies;
+            if (suggestions.isEmpty) return const SizedBox.shrink();
+            return Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              color: theme.colorScheme.surfaceContainerLow,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'What you can say next (tap to use, hold/speaker to listen):',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: suggestions.map((reply) {
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: InputChip(
+                            avatar: const Icon(Icons.volume_up_outlined, size: 16),
+                            label: Text(reply, style: const TextStyle(fontSize: 12)),
+                            onPressed: () {
+                              controller.textController.text = reply;
+                              controller.voice.speak(reply);
+                            },
+                            onDeleted: () => controller.sendMessage(reply),
+                            deleteIcon: const Icon(Icons.send_rounded, size: 16),
+                            deleteButtonTooltipMessage: 'Send this reply',
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
           Obx(() {
             final err = controller.errorMessage.value ?? controller.voice.lastError.value;
             if (err == null) return const SizedBox.shrink();
@@ -106,11 +153,13 @@ class _ChatBubble extends StatelessWidget {
   final ChatEntry entry;
   final bool showLearningDetails;
   final VoidCallback onSpeak;
+  final VoidCallback? onSpeakCorrection;
 
   const _ChatBubble({
     required this.entry,
     required this.showLearningDetails,
     required this.onSpeak,
+    this.onSpeakCorrection,
   });
 
   @override
@@ -153,21 +202,59 @@ class _ChatBubble extends StatelessWidget {
                     ),
                 ],
               ),
-              if (showLearningDetails && entry.correctedSentence != null) ...[
+              if (entry.correctedSentence != null || entry.grammarExplanation != null) ...[
                 const Divider(height: 16),
-                Text(
-                  'Better English: ${entry.correctedSentence}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Colors.green.shade700,
-                    fontWeight: FontWeight.w600,
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
                   ),
-                ),
-              ],
-              if (showLearningDetails && entry.grammarExplanation != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  entry.grammarExplanation!,
-                  style: theme.textTheme.bodySmall,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (entry.mistakeType != null && entry.mistakeType != 'None')
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            'Mistake: ${entry.mistakeType}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: Colors.orange.shade900,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      if (entry.correctedSentence != null)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Say this instead: ${entry.correctedSentence}',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: Colors.green.shade800,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.volume_up_outlined, size: 18),
+                              onPressed: onSpeakCorrection ?? onSpeak,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                            ),
+                          ],
+                        ),
+                      if (showLearningDetails && entry.grammarExplanation != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Why: ${entry.grammarExplanation!}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
               if (showLearningDetails && entry.nativeTranslation != null) ...[
@@ -237,7 +324,7 @@ class _VoiceControlsBar extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 IconButton.outlined(
                   tooltip: 'Repeat AI',
@@ -246,15 +333,28 @@ class _VoiceControlsBar extends StatelessWidget {
                 ),
                 Obx(() {
                   final listening = controller.voice.isListening.value;
+                  final isAuto = controller.autoSend.value;
                   return FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor:
                           listening ? theme.colorScheme.error : theme.colorScheme.primary,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                     ),
                     onPressed: controller.toggleMic,
                     icon: Icon(listening ? Icons.stop : Icons.mic_rounded),
-                    label: Text(listening ? 'Stop & Send' : 'Tap to Speak'),
+                    label: Text(
+                      listening
+                          ? (isAuto ? 'Stop & Send' : 'Stop')
+                          : 'Tap to Speak',
+                    ),
+                  );
+                }),
+                Obx(() {
+                  return FilterChip(
+                    label: const Text('Auto', style: TextStyle(fontSize: 12)),
+                    tooltip: 'Auto-send after 3s pause when ON; edit & send manually when OFF',
+                    selected: controller.autoSend.value,
+                    onSelected: (val) => controller.autoSend.value = val,
                   );
                 }),
                 Obx(() {
