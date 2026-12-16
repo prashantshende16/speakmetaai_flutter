@@ -1,9 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 class VoiceService extends GetxService {
+  static const MethodChannel _audioChannel =
+      MethodChannel('com.speakmate.ai/audio_route');
+
   final SpeechToText _speech = SpeechToText();
   final FlutterTts _tts = FlutterTts();
 
@@ -12,6 +16,12 @@ class VoiceService extends GetxService {
   final recognizedText = ''.obs;
   final speechAvailable = false.obs;
   final lastError = RxnString();
+
+  final isBluetoothConnected = false.obs;
+  final isWiredHeadsetConnected = false.obs;
+  final bluetoothDeviceName = ''.obs;
+  final audioRoute = 'speaker'.obs; // 'speaker' | 'bluetooth' | 'phone'
+
   List<LocaleName> _supportedLocales = [];
 
   Future<VoiceService> init() async {
@@ -24,7 +34,48 @@ class VoiceService extends GetxService {
     _tts.setCancelHandler(() => isSpeaking.value = false);
     _tts.setErrorHandler((_) => isSpeaking.value = false);
 
+    await refreshAudioStatus();
     return this;
+  }
+
+  Future<void> refreshAudioStatus() async {
+    try {
+      final res = await _audioChannel.invokeMapMethod<String, dynamic>('getAudioStatus');
+      if (res != null) {
+        _applyAudioStatus(res);
+      }
+    } catch (_) {
+      // Ignore on unsupported platforms or widget tests.
+    }
+  }
+
+  Future<void> setAudioRoute(String route) async {
+    if (route == 'bluetooth') {
+      await Permission.bluetoothConnect.request();
+    }
+    try {
+      final res = await _audioChannel.invokeMapMethod<String, dynamic>(
+        'setAudioRoute',
+        {'route': route},
+      );
+      if (res != null) {
+        _applyAudioStatus(res);
+      } else {
+        audioRoute.value = route;
+      }
+    } catch (_) {
+      audioRoute.value = route;
+    }
+  }
+
+  void _applyAudioStatus(Map<String, dynamic> res) {
+    isBluetoothConnected.value = res['bluetoothConnected'] == true;
+    isWiredHeadsetConnected.value = res['wiredConnected'] == true;
+    bluetoothDeviceName.value = res['bluetoothName']?.toString() ?? '';
+    final route = res['currentRoute']?.toString();
+    if (route != null && route.isNotEmpty) {
+      audioRoute.value = route;
+    }
   }
 
   Future<bool> ensureMicPermission() async {
@@ -78,6 +129,7 @@ class VoiceService extends GetxService {
     required void Function(String text, bool isFinal) onResult,
   }) async {
     lastError.value = null;
+    await refreshAudioStatus();
     final granted = await ensureMicPermission();
     if (!granted) return false;
 

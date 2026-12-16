@@ -15,6 +15,32 @@ class ConversationView extends GetView<ConversationController> {
         title: const Text('AI Speaking Coach'),
         actions: [
           Obx(() {
+            final route = controller.voice.audioRoute.value;
+            final btConnected = controller.voice.isBluetoothConnected.value;
+            final wiredConnected = controller.voice.isWiredHeadsetConnected.value;
+
+            IconData icon;
+            Color? iconColor;
+            if (route == 'bluetooth' || (btConnected && route != 'speaker')) {
+              icon = Icons.bluetooth_audio;
+              iconColor = Colors.blue;
+            } else if (wiredConnected) {
+              icon = Icons.headphones;
+              iconColor = theme.colorScheme.primary;
+            } else if (route == 'phone') {
+              icon = Icons.phone_in_talk;
+            } else {
+              icon = btConnected ? Icons.bluetooth_connected : Icons.volume_up_outlined;
+              if (btConnected) iconColor = Colors.blue;
+            }
+
+            return IconButton(
+              tooltip: 'Audio & Mic Source',
+              icon: Icon(icon, color: iconColor),
+              onPressed: () => _showAudioRouteSheet(context),
+            );
+          }),
+          Obx(() {
             return TextButton.icon(
               onPressed: () {
                 controller.mode.value =
@@ -145,6 +171,100 @@ class ConversationView extends GetView<ConversationController> {
           _VoiceControlsBar(controller: controller),
         ],
       ),
+    );
+  }
+
+  Future<void> _showAudioRouteSheet(BuildContext context) async {
+    await controller.voice.refreshAudioStatus();
+    if (!context.mounted) return;
+
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) {
+        return SafeArea(
+          child: Obx(() {
+            final current = controller.voice.audioRoute.value;
+            final btConnected = controller.voice.isBluetoothConnected.value;
+            final btName = controller.voice.bluetoothDeviceName.value;
+            final wired = controller.voice.isWiredHeadsetConnected.value;
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'Audio & Microphone Source',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      btConnected
+                          ? 'Bluetooth detected${btName.isNotEmpty ? ': $btName' : ''}'
+                          : (wired ? 'Wired headset detected' : 'Using phone audio'),
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    leading: const Icon(Icons.volume_up_rounded),
+                    title: const Text('Phone Speaker & Mic (Default)'),
+                    subtitle: const Text('Best if Bluetooth mic sounds unclear'),
+                    trailing: current == 'speaker'
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : null,
+                    onTap: () async {
+                      await controller.voice.setAudioRoute('speaker');
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.bluetooth_audio,
+                      color: btConnected ? Colors.blue : Colors.grey,
+                    ),
+                    title: Text(
+                      btName.isNotEmpty ? 'Bluetooth ($btName)' : 'Bluetooth Headset',
+                    ),
+                    subtitle: Text(
+                      btConnected
+                          ? 'Use Bluetooth mic & headphone audio'
+                          : 'No Bluetooth headset connected',
+                    ),
+                    trailing: current == 'bluetooth'
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : null,
+                    onTap: () async {
+                      await controller.voice.setAudioRoute('bluetooth');
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(wired ? Icons.headphones : Icons.phone_in_talk),
+                    title: Text(wired ? 'Wired Headset' : 'Phone Earpiece & Mic'),
+                    subtitle: const Text('Private listening without loudspeaker'),
+                    trailing: current == 'phone'
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : null,
+                    onTap: () async {
+                      await controller.voice.setAudioRoute('phone');
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ),
+            );
+          }),
+        );
+      },
     );
   }
 }
